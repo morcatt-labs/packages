@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Builds the Morcatt Labs package source for Synology DSM's Package Center, from every app listed in apps.json.
+
+For each app it takes the newest GitHub release that has a .spk, copies that file and its icons into site/,
+and writes site/index.json (and the same catalog as site/index.html, which DSM reads at the site's root).
+Standard library only. GITHUB_TOKEN is optional; it raises GitHub's request limit.
+Usage: python3 build.py [output folder, default: site]
+"""
+import hashlib
+import io
+import json
+import os
+import shutil
+import sys
+import tarfile
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SITE = "https://morcatt-labs.github.io/packages/"
+API = "https://api.github.com/repos/%s/releases?per_page=100"
+RAW = "https://raw.githubusercontent.com/%s/%s/%s"
+
+
+def fetch(url, accept="application/vnd.github+json"):
+    request = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "morcatt-labs-packages"})
+    token = os.environ.get("GITHUB_TOKEN")
+    if token and urllib.parse.urlsplit(url).hostname == "api.github.com":
+        request.add_header("Authorization", "Bearer " + token)
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read()
+
+
+def spk_parts(data):
+    """The INFO fields and the two package icons inside a .spk."""
+    with tarfile.open(fileobj=io.BytesIO(data)) as spk:
+        info = {}
+        for line in spk.extractfile("INFO").read().decode("utf-8").splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                info[key.strip()] = value.strip().strip('"')
+        icons = {name: spk.extractfile(name).read() for name in ("PACKAGE_ICON.PNG", "PACKAGE_ICON_256.PNG") if name in spk.getnames()}
+    return info, icons
+
+
+def changelog(notes):
+    """The release notes' bullet points, numbered like SynoCommunity's: "1. First. <br/>2. Second."
+
+    Package Center may drop the <br/>; the numbers still keep the points apart.
+    """
+    points = []
+    for line in (notes or "").splitlines():
+        line = line.strip()
+        if line.startswith(("- ", "* ")):
+            text = line[2:].replace("**", "").replace("`", "").strip()
+            points.append(text if text.endswith((".", "!", "?", ":")) else text + ".")
+    return " <br/>".join("%d. %s" % (number, text) for number, text in enumerate(points, 1))
+
+
+def newest(releases):
+    """The newest published release with a .spk, prereleases included (they are the betas), and that file."""
+    for release in releases:
+        if release.get("draft"):
+            continue
+        for asset in release.get("assets", []):
+            if asset["name"].endswith(".spk"):
+                return release, asset
+    return None, None
+
+
+def downloads(releases):
+    """Every .spk of the app ever downloaded from GitHub Releases."""
+    return sum(int(asset.get("download_count", 0)) for release in releases for asset in release.get("assets", [])
+               if asset["name"].endswith(".spk"))
+
+
+def app_entry(app, releases, data, out):
+    release, asset = newest(releases)
+    info, icons = spk_parts(data)
+    package = info["package"]
+    (out / "spk").mkdir(parents=True, exist_ok=True)
+    (out / "spk" / asset["name"]).write_bytes(data)
+    thumbnails = []
+    for name, size in (("PACKAGE_ICON.PNG", 72), ("PACKAGE_ICON_256.PNG", 256)):
+        if name in icons:
+            path = "images/%s_%d.png" % (package, size)
+            (out / "images").mkdir(parents=True, exist_ok=True)
+            (out / path).write_bytes(icons[name])
+            thumbnails.append(SITE + path)
+    snapshots = []
+    for index, source in enumerate(app.get("snapshots", []), 1):
+        path = "images/%s_snapshot_%d%s" % (package, index, Path(source).suffix or ".png")
+        (out / path).write_bytes(fetch(RAW % (app["repo"], release["tag_name"], source), accept="*/*"))
+        snapshots.append(SITE + path)
+    return {
+        "package": package,
+        "version": info["version"],
+        "dname": info.get("displayname", package),
+        "desc": info.get("description", ""),
+        "price": 0,
+        "download_count": downloads(releases),
+        "recent_download_count": int(asset.get("download_count", 0)),
+        # Served from this site, so DSM never has to follow a redirect to download it.
+        "link": SITE + "spk/" + asset["name"],
+        "size": len(data),
+        "md5": hashlib.md5(data).hexdigest(),
+        "thumbnail": thumbnails,
+        "thumbnail_retina": thumbnails[-1:],
+        "snapshot": snapshots,
+        "qinst": True,
+        "qstart": True,
+        "qupgrade": True,
+        "depsers": None,
+        "deppkgs": None,
+        "conflictpkgs": None,
+        "start": True,
+        "maintainer": info.get("maintainer", "Morcatt Labs"),
+        "maintainer_url": info.get("maintainer_url", ""),
+        "distributor": info.get("maintainer", "Morcatt Labs"),
+        "distributor_url": info.get("maintainer_url", ""),
+        "support_url": info.get("support_url", ""),
+        "changelog": changelog(release.get("body")),
+        "thirdparty": True,
+        "category": 0,
+        "subcategory": 0,
+        "type": 0,
+        "silent_install": False,
+        "silent_uninstall": False,
+        "silent_upgrade": False,
+        "auto_upgrade_from": None,
+        "os_min_ver": info.get("os_min_ver", ""),
+        "firmware": info.get("os_min_ver", ""),
+        "beta": False,
+    }
+
+
+def build(out):
+    """Everything is asked for first, so a failed request never publishes a half-empty catalog."""
+    apps = json.loads((ROOT / "apps.json").read_text(encoding="utf-8"))
+    gathered = []
+    for app in apps:
+        releases = json.loads(fetch(API % app["repo"]))
+        release, asset = newest(releases)
+        if asset is None:
+            sys.stderr.write("%s has no release with a .spk yet; skipped\n" % app["repo"])
+            continue
+        gathered.append((app, releases, fetch(asset["browser_download_url"], accept="application/octet-stream")))
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    packages = [app_entry(app, releases, data, out) for app, releases, data in gathered]
+    # DSM 7 reads only "packages"; keyrings and signatures were removed in DSM 7.0.
+    body = json.dumps({"packages": packages}, ensure_ascii=False, indent=2) + "\n"
+    for name in ("index.html", "index.json"):
+        (out / name).write_text(body, encoding="utf-8")
+    (out / ".nojekyll").write_text("", encoding="utf-8")
+    return out
+
+
+if __name__ == "__main__":
+    sys.stdout.write("%s\n" % build(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "site"))

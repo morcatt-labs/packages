@@ -1,0 +1,53 @@
+# Rebuilds the package source every hour and publishes it to GitHub Pages only when something changed:
+# a new release in any app's repository, or new downloads.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test
+        run: python -m unittest test_build
+
+      - name: Build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python build.py site
+
+      - name: Publish to gh-pages when something changed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch --quiet --depth 1 "$remote" gh-pages 2>/dev/null && git show FETCH_HEAD:index.json > /tmp/live.json 2>/dev/null \
+             && cmp -s /tmp/live.json site/index.json; then
+            echo "The package source is already up to date."
+            exit 0
+          fi
+          cd site
+          git init --quiet -b gh-pages
+          git add -A
+          git -c user.name="Morcatt Labs" -c user.email="119733840+morcatt@users.noreply.github.com" \
+            commit --quiet -m "Package source"
+          # One commit only: the branch holds the current catalog, its history lives in main.
+          git push --quiet --force "$remote" gh-pages
