@@ -67,6 +67,10 @@ class BuildTest(unittest.TestCase):
         item = self.build()[1]["packages"][0]
         self.assertEqual(item["changelog"], "1. Faster search. <br/>2. Fixed Save.")
 
+    def test_changelog_keeps_only_the_first_list(self):
+        notes = "The first stable release.\n\nNew in this version:\n\n- **New** in Docker\n- Import\n\nPlus everything from the betas:\n\n- Tiles\n- Backup"
+        self.assertEqual(build.changelog(notes), "1. New in Docker. <br/>2. Import.")
+
     def test_every_app_in_the_list_is_in_the_catalog(self):
         apps = json.loads((build.ROOT / "apps.json").read_text())
         self.assertTrue(apps and all("/" in app["repo"] for app in apps))

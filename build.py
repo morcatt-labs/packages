@@ -45,13 +45,16 @@ def spk_parts(data):
 
 
 def changelog(notes):
-    """The release notes' bullet points, numbered like SynoCommunity's: "1. First. <br/>2. Second."
+    """The first list in the release notes, numbered like SynoCommunity's: "1. First. <br/>2. Second."
 
+    Only the first list: notes that go on to recap older versions keep "What's new" about this one.
     Package Center may drop the <br/>; the numbers still keep the points apart.
     """
     points = []
     for line in (notes or "").splitlines():
         line = line.strip()
+        if points and line and not line.startswith(("- ", "* ")):
+            break
         if line.startswith(("- ", "* ")):
             text = line[2:].replace("**", "").replace("`", "").strip()
             points.append(text if text.endswith((".", "!", "?", ":")) else text + ".")
