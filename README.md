@@ -19,6 +19,7 @@ DSM warns that these packages aren't from Synology. That's expected for every pa
 | App | What it does |
 |---|---|
 | [Cattport](https://github.com/morcatt-labs/cattport) | Your Docker services and links as tiles in the DSM menu |
+| [Perestroika](https://github.com/morcatt-labs/perestroika) | A docker-compose.yml for every container in Container Manager |
 
 ## How it works
 

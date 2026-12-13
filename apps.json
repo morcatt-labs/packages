@@ -2,5 +2,9 @@
   {
     "repo": "morcatt-labs/cattport",
     "snapshots": ["docs/assets/apps-light.png", "docs/assets/dsm-menu.png"]
+  },
+  {
+    "repo": "morcatt-labs/perestroika",
+    "snapshots": ["docs/assets/list-light.png", "docs/assets/grid.png"]
   }
 ]

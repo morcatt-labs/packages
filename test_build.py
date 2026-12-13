@@ -43,8 +43,11 @@ def fake_fetch(url, accept=None):
 
 class BuildTest(unittest.TestCase):
     def build(self):
-        out = Path(tempfile.mkdtemp()) / "site"
-        with mock.patch.object(build, "fetch", fake_fetch):
+        # One app with the fake releases above, whatever the real apps.json lists.
+        root = Path(tempfile.mkdtemp())
+        (root / "apps.json").write_text(json.dumps([{"repo": "morcatt-labs/cattport", "snapshots": ["docs/assets/apps-light.png"]}]))
+        out = root / "site"
+        with mock.patch.object(build, "fetch", fake_fetch), mock.patch.object(build, "ROOT", root):
             build.build(out)
         return out, json.loads((out / "index.json").read_text())
 
