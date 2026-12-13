@@ -25,7 +25,7 @@ DSM warns that these packages aren't from Synology. That's expected for every pa
 
 - `apps.json` lists the apps' repositories. Each app is published from the newest GitHub release that has a `.spk` file, betas included.
 - A GitHub Action runs `build.py` every hour and when `main` changes. It copies each `.spk` and its icons to GitHub Pages and writes the catalog DSM reads. It publishes only when something changed.
-- "What's new" comes from the release notes' bullet points. The download count is the number of `.spk` downloads from GitHub Releases.
+- "What's new" comes from the release notes' lists, shown like Synology's own: a line ending in `:` just before a list becomes its bold heading, and a heading that starts with "Plus" (a recap of older versions) is left out. The download count is the number of `.spk` downloads from GitHub Releases.
 
 To add an app, add its repository to `apps.json`. Nothing changes for people who already added this source.
 

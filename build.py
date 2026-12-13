@@ -7,6 +7,7 @@ Standard library only. GITHUB_TOKEN is optional; it raises GitHub's request limi
 Usage: python3 build.py [output folder, default: site]
 """
 import hashlib
+import html
 import io
 import json
 import os
@@ -44,21 +45,37 @@ def spk_parts(data):
     return info, icons
 
 
-def changelog(notes):
-    """The first list in the release notes, numbered like SynoCommunity's: "1. First. <br/>2. Second."
+def _plain(text):
+    return html.escape(text.replace("**", "").replace("`", "").strip(), quote=False)
 
-    Only the first list: notes that go on to recap older versions keep "What's new" about this one.
-    Package Center may drop the <br/>; the numbers still keep the points apart.
+
+def changelog(notes):
+    """The release notes' lists as Synology writes "What's new": <b>Heading</b><ol><li>Point.</li></ol> for each list.
+
+    A line ending in ":" just before a list is its heading; a list without one is "What's New".
+    A heading that starts with "Plus" recaps older versions and is left out, so "What's new" stays about this one.
     """
-    points = []
+    sections = []
+    heading = None
+    points = None
     for line in (notes or "").splitlines():
         line = line.strip()
-        if points and line and not line.startswith(("- ", "* ")):
-            break
         if line.startswith(("- ", "* ")):
-            text = line[2:].replace("**", "").replace("`", "").strip()
+            if points is None:
+                points = []
+                sections.append((heading, points))
+            text = _plain(line[2:])
             points.append(text if text.endswith((".", "!", "?", ":")) else text + ".")
-    return " <br/>".join("%d. %s" % (number, text) for number, text in enumerate(points, 1))
+        elif line:
+            # Any other text ends the list; it is the next list's heading only if it ends in ":".
+            heading = line[:-1].strip() if line.endswith(":") else None
+            points = None
+    parts = []
+    for title, points in sections:
+        if title and title.lower().startswith("plus"):
+            continue
+        parts.append("<b>%s</b><ol>%s</ol>" % (_plain(title or "What's New"), "".join("<li>%s</li>" % point for point in points)))
+    return "".join(parts)
 
 
 def newest(releases):
