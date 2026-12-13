@@ -50,10 +50,11 @@ def _plain(text):
 
 
 def changelog(notes):
-    """The release notes' lists as Synology writes "What's new": <b>Heading</b><ol><li>Point.</li></ol> for each list.
+    """The release notes' lists for "What's new": "Heading:<br/>1. Point.<br/>2. Point.", lists apart by an empty line.
 
-    A line ending in ":" just before a list is its heading; a list without one is "What's New".
-    A heading that starts with "Plus" recaps older versions and is left out, so "What's new" stays about this one.
+    Package Center drops <b>, <ol> and <li> and keeps their text run together; it keeps <br/>, as SynoCommunity uses.
+    A line ending in ":" just before a list is its heading. A heading that starts with "Plus" recaps older versions
+    and is left out, so "What's new" stays about this one.
     """
     sections = []
     heading = None
@@ -74,8 +75,9 @@ def changelog(notes):
     for title, points in sections:
         if title and title.lower().startswith("plus"):
             continue
-        parts.append("<b>%s</b><ol>%s</ol>" % (_plain(title or "What's New"), "".join("<li>%s</li>" % point for point in points)))
-    return "".join(parts)
+        lines = ["%d. %s" % (number, point) for number, point in enumerate(points, 1)]
+        parts.append("<br/>".join(([_plain(title) + ":"] if title else []) + lines))
+    return "<br/><br/>".join(parts)
 
 
 def newest(releases):
