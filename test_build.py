@@ -68,15 +68,15 @@ class BuildTest(unittest.TestCase):
 
     def test_changelog_points_stay_apart(self):
         item = self.build()[1]["packages"][0]
-        self.assertEqual(item["changelog"], "1. Faster search.<br/>2. Fixed Save.")
+        self.assertEqual(item["changelog"], "1. Faster search. \n2. Fixed Save.")
 
     def test_changelog_leaves_out_the_recap_of_older_versions(self):
         notes = "The first stable release.\n\nNew in this version:\n\n- **New** in Docker\n- Import\n\nPlus everything from the betas:\n\n- Tiles\n- Backup"
-        self.assertEqual(build.changelog(notes), "New in this version:<br/>1. New in Docker.<br/>2. Import.")
+        self.assertEqual(build.changelog(notes), "New in this version: \n1. New in Docker. \n2. Import.")
 
     def test_changelog_keeps_each_headed_list(self):
         notes = "- Faster\n\nFixed:\n\n- Save <b> works\n"
-        self.assertEqual(build.changelog(notes), "1. Faster.<br/><br/>Fixed:<br/>1. Save &lt;b&gt; works.")
+        self.assertEqual(build.changelog(notes), "1. Faster. \n \nFixed: \n1. Save &lt;b&gt; works.")
 
     def test_every_app_in_the_list_is_in_the_catalog(self):
         apps = json.loads((build.ROOT / "apps.json").read_text())

@@ -50,9 +50,10 @@ def _plain(text):
 
 
 def changelog(notes):
-    """The release notes' lists for "What's new": "Heading:<br/>1. Point.<br/>2. Point.", lists apart by an empty line.
+    """The release notes' lists for "What's new": "Heading:\n1. Point.\n2. Point.", lists apart by an empty line.
 
-    Package Center drops <b>, <ol> and <li> and keeps their text run together; it keeps <br/>, as SynoCommunity uses.
+    Package Center drops every tag from a third-party source, <br/> too, and runs the text together. Each line ends in
+    " \n" instead: where the line break is lost, the space still keeps "Heading: 1. Point. 2. Point." apart.
     A line ending in ":" just before a list is its heading. A heading that starts with "Plus" recaps older versions
     and is left out, so "What's new" stays about this one.
     """
@@ -76,8 +77,8 @@ def changelog(notes):
         if title and title.lower().startswith("plus"):
             continue
         lines = ["%d. %s" % (number, point) for number, point in enumerate(points, 1)]
-        parts.append("<br/>".join(([_plain(title) + ":"] if title else []) + lines))
-    return "<br/><br/>".join(parts)
+        parts.append(" \n".join(([_plain(title) + ":"] if title else []) + lines))
+    return " \n \n".join(parts)
 
 
 def newest(releases):
