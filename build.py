@@ -8,12 +8,15 @@ Usage: python3 build.py [output folder, default: site]
 """
 import hashlib
 import html
+import http.client
 import io
 import json
 import os
 import shutil
 import sys
 import tarfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -22,6 +25,9 @@ ROOT = Path(__file__).resolve().parent
 SITE = "https://morcatt-labs.github.io/packages/"
 API = "https://api.github.com/repos/%s/releases?per_page=100"
 RAW = "https://raw.githubusercontent.com/%s/%s/%s"
+# Answers that usually pass by themselves, and the seconds to wait before each new try.
+PASSING = {429, 500, 502, 503, 504}
+PAUSES = (5, 15, 45)
 
 
 def fetch(url, accept="application/vnd.github+json"):
@@ -29,8 +35,16 @@ def fetch(url, accept="application/vnd.github+json"):
     token = os.environ.get("GITHUB_TOKEN")
     if token and urllib.parse.urlsplit(url).hostname == "api.github.com":
         request.add_header("Authorization", "Bearer " + token)
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.read()
+    for pause in PAUSES + (None,):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return response.read()
+        except (OSError, http.client.HTTPException) as error:
+            # A missing file or a refusal stays that way, so only a passing error is worth another try.
+            if pause is None or (isinstance(error, urllib.error.HTTPError) and error.code not in PASSING):
+                raise
+            sys.stderr.write("%s: %s; trying again in %d s\n" % (url, error, pause))
+            time.sleep(pause)
 
 
 def spk_parts(data):

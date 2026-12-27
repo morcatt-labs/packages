@@ -4,6 +4,7 @@ import json
 import tarfile
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -93,6 +94,33 @@ class BuildTest(unittest.TestCase):
         with mock.patch.object(build, "fetch", broken), self.assertRaises(OSError):
             build.build(out)
         self.assertEqual((out / "index.json").read_text(), "old")
+
+
+class FetchTest(unittest.TestCase):
+    def fetch(self, *answers):
+        """What fetch does when the network gives these answers in turn, and the pauses it took."""
+        answers = [io.BytesIO(answer) if isinstance(answer, bytes) else answer for answer in answers]
+        with mock.patch.object(build.urllib.request, "urlopen", side_effect=answers) as urlopen, \
+                mock.patch.object(build.time, "sleep") as sleep, mock.patch.object(build.sys, "stderr", io.StringIO()):
+            try:
+                result = build.fetch("https://example/file")
+            except OSError as error:
+                result = error
+        return result, urlopen.call_count, [call.args[0] for call in sleep.call_args_list]
+
+    def error(self, code):
+        return urllib.error.HTTPError("https://example/file", code, "error", {}, None)
+
+    def test_a_passing_error_is_tried_again(self):
+        self.assertEqual(self.fetch(self.error(503), TimeoutError("slow"), b"file"), (b"file", 3, [5, 15]))
+
+    def test_a_missing_file_fails_at_once(self):
+        error = self.error(404)
+        self.assertEqual(self.fetch(error, b"file"), (error, 1, []))
+
+    def test_an_error_that_stays_still_fails(self):
+        errors = [self.error(503) for _ in range(4)]
+        self.assertEqual(self.fetch(*errors), (errors[-1], 4, [5, 15, 45]))
 
 
 if __name__ == "__main__":
