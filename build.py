@@ -22,7 +22,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-SITE = "https://morcatt-labs.github.io/packages/"
+# The github.io address people added redirects here; files linked through it may not load in Package Center.
+SITE = "https://morcatt.com/packages/"
 API = "https://api.github.com/repos/%s/releases?per_page=100"
 RAW = "https://raw.githubusercontent.com/%s/%s/%s"
 # Answers that usually pass by themselves, and the seconds to wait before each new try.
